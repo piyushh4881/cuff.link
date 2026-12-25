@@ -1,0 +1,1034 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CUFF.LINK — Bridges QR Terminal</title>
+
+  <!-- Fonts: Space Grotesk + JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- QR Code Styling Library -->
+  <script src="https://unpkg.com/qr-code-styling@1.5.0/lib/qr-code-styling.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    :root {
+      --bg: #F3F0E8;
+      --surface: #EAE5D9;
+      --surface-alt: #FFFFFF;
+      --ink: #141414;
+      --muted: #5C584F;
+      --border: #141414;
+      --accent: #FF4F17;
+      --accent-ink: #FFFFFF;
+      --olive: #2A4B3C;
+      --shadow: 3px 3px 0px #141414;
+      --shadow-sm: 2px 2px 0px #141414;
+    }
+
+    html.dark {
+      --bg: #11100E;
+      --surface: #1B1916;
+      --surface-alt: #24211D;
+      --ink: #F3F0E8;
+      --muted: #A39D91;
+      --border: #3D3830;
+      --accent: #FF5A26;
+      --accent-ink: #11100E;
+      --olive: #4A8B6E;
+      --shadow: 3px 3px 0px #000000;
+      --shadow-sm: 2px 2px 0px #000000;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      background-color: var(--bg);
+      color: var(--ink);
+      font-family: 'Space Grotesk', sans-serif;
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-image: radial-gradient(var(--muted) 0.5px, transparent 0.5px);
+      background-size: 24px 24px;
+      background-position: -1px -1px;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .font-mono-tech { font-family: 'JetBrains Mono', monospace; }
+
+    .brut-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .brut-card-white {
+      background: var(--surface-alt);
+      border: 1.5px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+
+    .brut-btn {
+      border: 1.5px solid var(--border);
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+      cursor: pointer;
+    }
+    .brut-btn:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 3px 3px 0px var(--border);
+    }
+    .brut-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 0px 0px 0px var(--border);
+    }
+
+    .brut-input {
+      background: var(--surface-alt);
+      color: var(--ink);
+      border: 1.5px solid var(--border);
+      transition: box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .brut-input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 3px 3px 0px var(--accent);
+    }
+
+    /* QR Update Pulse */
+    @keyframes qrPulse {
+      0% { transform: scale(0.985); }
+      50% { transform: scale(1.012); }
+      100% { transform: scale(1); }
+    }
+    .qr-flash {
+      animation: qrPulse 0.18s ease-out;
+    }
+
+    /* Live Dot */
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.25; }
+    }
+    .live-dot {
+      animation: blink 1.6s infinite;
+    }
+
+    /* Range Slider */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: var(--border);
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      background: var(--accent);
+      border: 1.5px solid var(--ink);
+      cursor: pointer;
+    }
+
+    /* Color input */
+    input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      border: 1.5px solid var(--border);
+      padding: 0;
+      width: 38px;
+      height: 38px;
+      background: none;
+      cursor: pointer;
+    }
+    input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    input[type="color"]::-webkit-color-swatch { border: none; }
+
+    /* QR Container Sizing */
+    #qr-mount canvas,
+    #qr-mount svg {
+      max-width: 100%;
+      height: auto !important;
+      display: block;
+    }
+
+    /* Hide scrollbar cleanly for horizontal pill rows */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body>
+
+  <!-- 1. MINIMAL TOP HEADER BAR -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-4 pb-2">
+    <div class="brut-card rounded-xl px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="font-bold text-xl tracking-tight flex items-center gap-1.5">
+          <span class="px-2 py-0.5 rounded bg-[var(--accent)] text-[var(--accent-ink)] font-mono-tech text-sm">CUFF</span>
+          <span>.LINK</span>
+        </div>
+        <div class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--surface-alt)] font-mono-tech text-[10px] font-semibold uppercase tracking-wider">
+          <span class="w-2 h-2 rounded-full bg-[var(--accent)] live-dot"></span>
+          CHIRAL SYNC
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="theme-toggle" title="Toggle Paper / Obsidian Theme" class="brut-btn rounded-lg px-3 py-1.5 bg-[var(--surface-alt)] text-xs font-mono-tech font-semibold flex items-center gap-1.5">
+          <i id="theme-icon" data-lucide="moon" class="w-3.5 h-3.5"></i>
+          <span id="theme-label" class="hidden sm:inline">OBSIDIAN</span>
+        </button>
+        <button id="history-open-btn" class="brut-btn rounded-lg px-3 py-1.5 bg-[var(--surface-alt)] text-xs font-mono-tech font-semibold flex items-center gap-1.5">
+          <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">HISTORY</span>
+          <span id="history-badge" class="px-1.5 py-0.2 rounded bg-[var(--ink)] text-[var(--bg)] text-[10px]">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN TOP-DOWN WORKFLOW -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 py-3 space-y-5">
+
+    <!-- 2. HERO TOP STAGE — GENERATED QR CODE (ALWAYS ON TOP) -->
+    <section class="brut-card rounded-2xl p-4 sm:p-6">
+      <!-- Top Metadata Strip -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-[var(--border)] border-dashed">
+        <div class="flex items-center gap-2">
+          <span id="detected-badge" class="px-2.5 py-1 rounded bg-[var(--olive)] text-white font-mono-tech text-[11px] font-bold uppercase tracking-wider">
+            URL
+          </span>
+          <span id="contrast-badge" class="px-2.5 py-1 rounded border border-[var(--border)] bg-[var(--surface-alt)] font-mono-tech text-[11px] font-semibold">
+            CONTRAST: HIGH
+          </span>
+        </div>
+        <div class="flex items-center gap-3 font-mono-tech text-[11px] text-[var(--muted)]">
+          <span><strong id="meta-chars" class="text-[var(--ink)]">0</strong> CHARS</span>
+          <span><strong id="meta-bytes" class="text-[var(--ink)]">0</strong> BYTES</span>
+          <span>ECL:<strong id="meta-ecl" class="text-[var(--ink)]">Q</strong></span>
+        </div>
+      </div>
+
+      <!-- Centered QR Display -->
+      <div class="flex flex-col items-center justify-center">
+        <div id="qr-stage" class="rounded-xl p-4 sm:p-5 border-[1.5px] border-[var(--border)] bg-white flex flex-col items-center justify-center transition-colors" style="box-shadow: 4px 4px 0px var(--border);">
+          <div id="qr-mount" class="w-[220px] sm:w-[250px] flex items-center justify-center"></div>
+          <div id="qr-frame-label" class="hidden mt-3 w-full text-center py-1.5 px-3 font-mono-tech font-bold text-xs tracking-[0.2em] uppercase border-t-[1.5px] border-[var(--ink)] text-[#141414]">
+            SCAN ME
+          </div>
+        </div>
+      </div>
+
+      <!-- Instant Action Bar -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5">
+        <button id="btn-dl-png" class="brut-btn rounded-lg py-2.5 px-3 bg-[var(--accent)] text-[var(--accent-ink)] font-mono-tech text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          DOWNLOAD PNG
+        </button>
+        <button id="btn-dl-svg" class="brut-btn rounded-lg py-2.5 px-3 bg-[var(--surface-alt)] font-mono-tech text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="file-code" class="w-3.5 h-3.5"></i>
+          EXPORT SVG
+        </button>
+        <button id="btn-copy-img" class="brut-btn rounded-lg py-2.5 px-3 bg-[var(--surface-alt)] font-mono-tech text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+          COPY IMAGE
+        </button>
+        <button id="btn-save-hist" class="brut-btn rounded-lg py-2.5 px-3 bg-[var(--olive)] text-white font-mono-tech text-xs font-bold flex items-center justify-center gap-1.5">
+          <i data-lucide="bookmark-plus" class="w-3.5 h-3.5"></i>
+          SAVE TO LOG
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. BELOW THE QR — DYNAMIC LIVE INPUT & SMART AUTO-DETECT -->
+    <section class="brut-card rounded-2xl p-4 sm:p-5 space-y-4">
+      <!-- Mode Selector Pills -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1" id="mode-pills">
+        <!-- Populated by JS -->
+      </div>
+
+      <!-- Instant Omni-Input (Default Mode) -->
+      <div id="omni-panel">
+        <div class="flex items-center justify-between mb-1.5">
+          <label for="omni-input" class="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[var(--muted)]">
+            Live Input — Type anything to generate instantly
+          </label>
+          <button id="btn-clear-input" class="font-mono-tech text-[10px] font-semibold underline text-[var(--muted)] hover:text-[var(--accent)]">
+            CLEAR
+          </button>
+        </div>
+        <textarea
+          id="omni-input"
+          rows="2"
+          placeholder="Type text, URL, serial number, phone, email, Wi-Fi string..."
+          class="w-full brut-input rounded-xl px-4 py-3 font-mono-tech text-sm sm:text-base resize-none"
+        >https://github.com/piyushh4881</textarea>
+      </div>
+
+      <!-- Structured Builder Panel (Shown when a specific mode pill is active) -->
+      <div id="structured-panel" class="hidden space-y-3">
+        <!-- Populated dynamically by JS -->
+      </div>
+    </section>
+
+    <!-- 4. CUSTOMIZATION DECK (TABBED STUDIO) -->
+    <section class="brut-card rounded-2xl overflow-hidden">
+      <!-- Tabs -->
+      <div class="grid grid-cols-4 border-b-[1.5px] border-[var(--border)] bg-[var(--surface-alt)] font-mono-tech text-[11px] sm:text-xs font-bold">
+        <button data-tab="style" class="studio-tab py-3 px-2 border-r-[1.5px] border-[var(--border)] bg-[var(--accent)] text-[var(--accent-ink)] transition-colors">
+          STYLE
+        </button>
+        <button data-tab="colors" class="studio-tab py-3 px-2 border-r-[1.5px] border-[var(--border)] transition-colors">
+          COLORS
+        </button>
+        <button data-tab="frame" class="studio-tab py-3 px-2 border-r-[1.5px] border-[var(--border)] transition-colors">
+          FRAME &amp; LOGO
+        </button>
+        <button data-tab="export" class="studio-tab py-3 px-2 transition-colors">
+          EXPORT
+        </button>
+      </div>
+
+      <!-- Tab Panels -->
+      <div class="p-4 sm:p-5">
+        <!-- TAB: STYLE -->
+        <div id="tab-style" class="tab-panel grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label class="block font-mono-tech text-[11px] font-bold uppercase mb-1.5 text-[var(--muted)]">Dot Pattern</label>
+            <select id="opt-dot-style" class="w-full brut-input rounded-lg px-3 py-2.5 font-mono-tech text-xs font-semibold">
+              <option value="square">Square (Classic)</option>
+              <option value="rounded" selected>Rounded</option>
+              <option value="dots">Dots</option>
+              <option value="classy">Classy</option>
+              <option value="classy-rounded">Classy Rounded</option>
+              <option value="extra-rounded">Extra Rounded</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-mono-tech text-[11px] font-bold uppercase mb-1.5 text-[var(--muted)]">Corner Square</label>
+            <select id="opt-corner-sq" class="w-full brut-input rounded-lg px-3 py-2.5 font-mono-tech text-xs font-semibold">
+              <option value="square">Square</option>
+              <option value="extra-rounded" selected>Extra Rounded</option>
+              <option value="dot">Circle / Dot</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-mono-tech text-[11px] font-bold uppercase mb-1.5 text-[var(--muted)]">Corner Dot</label>
+            <select id="opt-corner-dot" class="w-full brut-input rounded-lg px-3 py-2.5 font-mono-tech text-xs font-semibold">
+              <option value="square">Square</option>
+              <option value="dot" selected>Circle / Dot</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- TAB: COLORS -->
+        <div id="tab-colors" class="tab-panel hidden space-y-4">
+          <div>
+            <label class="block font-mono-tech text-[11px] font-bold uppercase mb-2 text-[var(--muted)]">Editorial Presets</label>
+            <div id="palette-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[var(--border)] border-dashed">
+            <div class="flex items-center gap-3">
+              <input type="color" id="opt-fg1" value="#141414" />
+              <div>
+                <div class="font-mono-tech text-[10px] uppercase text-[var(--muted)]">Primary Ink</div>
+                <div id="hex-fg1" class="font-mono-tech text-xs font-bold">#141414</div>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <input type="color" id="opt-fg2" value="#FF4F17" />
+              <div>
+                <div class="font-mono-tech text-[10px] uppercase text-[var(--muted)]">Gradient Ink</div>
+                <label class="flex items-center gap-1.5 font-mono-tech text-[11px] font-semibold cursor-pointer mt-0.5">
+                  <input type="checkbox" id="opt-use-grad" class="accent-[var(--accent)]" />
+                  Enable Gradient
+                </label>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+              <input type="color" id="opt-bg" value="#FFFFFF" />
+              <div>
+                <div class="font-mono-tech text-[10px] uppercase text-[var(--muted)]">Paper / BG</div>
+                <div id="hex-bg" class="font-mono-tech text-xs font-bold">#FFFFFF</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: FRAME & LOGO -->
+        <div id="tab-frame" class="tab-panel hidden space-y-5">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+            <div>
+              <label class="block font-mono-tech text-[11px] font-bold uppercase mb-1.5 text-[var(--muted)]">Frame Label Text</label>
+              <input type="text" id="opt-frame-text" maxlength="24" placeholder="e.g. SCAN ME / SERIAL ID" class="w-full brut-input rounded-lg px-3 py-2 font-mono-tech text-xs font-bold uppercase" />
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button data-frame="SCAN ME" class="frame-chip brut-btn rounded px-2.5 py-1.5 bg-[var(--surface-alt)] font-mono-tech text-[10px] font-bold">SCAN ME</button>
+              <button data-frame="SERIAL ID" class="frame-chip brut-btn rounded px-2.5 py-1.5 bg-[var(--surface-alt)] font-mono-tech text-[10px] font-bold">SERIAL ID</button>
+              <button data-frame="WI-FI ACCESS" class="frame-chip brut-btn rounded px-2.5 py-1.5 bg-[var(--surface-alt)] font-mono-tech text-[10px] font-bold">WI-FI ACCESS</button>
+              <button data-frame="" class="frame-chip brut-btn rounded px-2.5 py-1.5 bg-[var(--surface-alt)] font-mono-tech text-[10px] font-bold text-[var(--accent)]">NONE</button>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-[var(--border)] border-dashed space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="font-mono-tech text-[11px] font-bold uppercase text-[var(--muted)]">Center Logo / Mark</label>
+              <button id="btn-clear-logo" class="hidden font-mono-tech text-[10px] font-bold text-[var(--accent)] underline">REMOVE LOGO</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <label class="brut-btn rounded-lg px-3 py-2 bg-[var(--surface-alt)] font-mono-tech text-xs font-bold flex items-center gap-1.5">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                UPLOAD IMAGE
+                <input type="file" id="opt-logo-file" accept="image/*" class="hidden" />
+              </label>
+              <div id="quick-logos" class="flex items-center gap-1.5">
+                <!-- Populated by JS -->
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div>
+                <div class="flex justify-between font-mono-tech text-[11px] mb-1">
+                  <span class="text-[var(--muted)]">LOGO SCALE</span>
+                  <span id="val-logo-size" class="font-bold">0.32</span>
+                </div>
+                <input type="range" id="opt-logo-size" min="0.15" max="0.45" step="0.02" value="0.32" class="w-full" />
+              </div>
+              <div>
+                <div class="flex justify-between font-mono-tech text-[11px] mb-1">
+                  <span class="text-[var(--muted)]">LOGO PADDING</span>
+                  <span id="val-logo-margin" class="font-bold">6px</span>
+                </div>
+                <input type="range" id="opt-logo-margin" min="0" max="20" step="1" value="6" class="w-full" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: EXPORT -->
+        <div id="tab-export" class="tab-panel hidden grid grid-cols-1 sm:grid-cols-3 gap-5">
+          <div>
+            <div class="flex justify-between font-mono-tech text-[11px] mb-1.5">
+              <span class="text-[var(--muted)] font-bold">EXPORT SIZE</span>
+              <span id="val-export-size" class="font-bold">1024px</span>
+            </div>
+            <input type="range" id="opt-export-size" min="256" max="2048" step="128" value="1024" class="w-full" />
+          </div>
+          <div>
+            <div class="flex justify-between font-mono-tech text-[11px] mb-1.5">
+              <span class="text-[var(--muted)] font-bold">QUIET ZONE</span>
+              <span id="val-margin" class="font-bold">12px</span>
+            </div>
+            <input type="range" id="opt-margin" min="0" max="40" step="2" value="12" class="w-full" />
+          </div>
+          <div>
+            <label class="block font-mono-tech text-[11px] font-bold uppercase mb-1.5 text-[var(--muted)]">Error Correction</label>
+            <select id="opt-ecl" class="w-full brut-input rounded-lg px-3 py-2 font-mono-tech text-xs font-semibold">
+              <option value="L">L — 7% (Low)</option>
+              <option value="M">M — 15% (Medium)</option>
+              <option value="Q" selected>Q — 25% (Quartile)</option>
+              <option value="H">H — 30% (High)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 5. SLIDE-OUT HISTORY DRAWER -->
+  <div id="history-overlay" class="fixed inset-0 bg-black/50 z-40 hidden"></div>
+  <aside id="history-drawer" class="fixed top-0 right-0 h-full w-full max-w-sm bg-[var(--surface)] border-l-[1.5px] border-[var(--border)] z-50 transform translate-x-full transition-transform duration-200 flex flex-col">
+    <div class="p-4 border-b-[1.5px] border-[var(--border)] flex items-center justify-between bg-[var(--surface-alt)]">
+      <div class="font-mono-tech font-bold text-sm flex items-center gap-2">
+        <i data-lucide="archive" class="w-4 h-4 text-[var(--accent)]"></i>
+        SAVED QR LOG
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="history-clear-btn" class="font-mono-tech text-[10px] font-bold text-[var(--accent)] underline">CLEAR ALL</button>
+        <button id="history-close-btn" class="brut-btn rounded px-2 py-1 bg-[var(--surface)]">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+    <div id="history-list" class="flex-1 overflow-y-auto p-4 space-y-2.5">
+      <!-- Populated by JS -->
+    </div>
+  </aside>
+
+  <!-- TOAST -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 brut-card-white rounded-lg px-4 py-2.5 font-mono-tech text-xs font-bold flex items-center gap-2 transform translate-y-20 opacity-0 pointer-events-none transition-all duration-200">
+    <span class="w-2 h-2 rounded-full bg-[var(--accent)]"></span>
+    <span id="toast-msg">DONE</span>
+  </div>
+
+  <!-- 6. MANDATORY FOOTER ATTRIBUTION -->
+  <footer class="w-full max-w-4xl mx-auto px-4 mt-6 pb-8">
+    <div class="brut-card rounded-xl px-4 py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2 font-mono-tech text-xs">
+      <div class="text-[var(--muted)]">
+        CUFF.LINK — BRIDGES CHIRAL QR TERMINAL
+      </div>
+      <a href="https://github.com/piyushh4881" target="_blank" rel="noopener noreferrer"
+         class="brut-btn rounded-lg px-3.5 py-1.5 bg-[var(--surface-alt)] font-bold flex items-center gap-2 hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+        </svg>
+        <span>Piyush</span>
+        <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+      </a>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // DATA & CONSTANTS
+    // =========================================================================
+    const MODES = [
+      { id: 'instant', label: 'Instant (Any)' },
+      { id: 'url', label: 'URL' },
+      { id: 'wifi', label: 'Wi-Fi' },
+      { id: 'vcard', label: 'vCard' },
+      { id: 'email', label: 'Email' },
+      { id: 'sms', label: 'SMS' },
+      { id: 'phone', label: 'Phone' },
+      { id: 'whatsapp', label: 'WhatsApp' },
+      { id: 'geo', label: 'Location' },
+      { id: 'event', label: 'Event' },
+    ];
+
+    const PALETTES = [
+      { name: 'Swiss Ink', fg1: '#141414', fg2: '#3F3F3F', bg: '#FFFFFF', grad: false },
+      { name: 'Int. Orange', fg1: '#141414', fg2: '#FF4F17', bg: '#FFFFFF', grad: true },
+      { name: 'Forest Press', fg1: '#1E3A2F', fg2: '#2A4B3C', bg: '#F7F5EF', grad: false },
+      { name: 'Cobalt Print', fg1: '#12264F', fg2: '#1D4ED8', bg: '#FFFFFF', grad: true },
+      { name: 'Obsidian Gold', fg1: '#EAB308', fg2: '#F59E0B', bg: '#141414', grad: true },
+      { name: 'Espresso Cream', fg1: '#2C1E16', fg2: '#7C4D33', bg: '#FAF3E8', grad: true },
+    ];
+
+    const QUICK_LOGOS = [
+      { name: 'Scan', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#141414"/><path d="M16 24v-8h8M40 16h8v8M48 40v8h-8M24 48h-8v-8" fill="none" stroke="#F3F0E8" stroke-width="5"/><rect x="24" y="24" width="16" height="16" fill="#FF4F17"/></svg>` },
+      { name: 'WiFi', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#141414"/><path d="M14 26c10-9 26-9 36 0M22 35c6-5 14-5 20 0" fill="none" stroke="#F3F0E8" stroke-width="5" stroke-linecap="square"/><rect x="28" y="42" width="8" height="8" fill="#FF4F17"/></svg>` },
+      { name: 'Link', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#FF4F17"/><path d="M26 38a9 9 0 0 1 0-13l6-6a9 9 0 0 1 13 13l-2 2M38 26a9 9 0 0 1 0 13l-6 6a9 9 0 0 1-13-13l2-2" fill="none" stroke="#141414" stroke-width="5"/></svg>` },
+      { name: 'ID', svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#2A4B3C"/><rect x="14" y="18" width="36" height="28" fill="none" stroke="#F3F0E8" stroke-width="4"/><circle cx="25" cy="30" r="4" fill="#F3F0E8"/><path d="M34 28h10M34 36h8" stroke="#F3F0E8" stroke-width="4"/></svg>` },
+    ];
+
+    const state = {
+      mode: 'instant',
+      omniText: 'https://github.com/piyushh4881',
+      fg1: '#141414',
+      fg2: '#FF4F17',
+      useGrad: false,
+      bg: '#FFFFFF',
+      dotStyle: 'rounded',
+      cornerSq: 'extra-rounded',
+      cornerDot: 'dot',
+      frameText: '',
+      logo: '',
+      logoSize: 0.32,
+      logoMargin: 6,
+      exportSize: 1024,
+      margin: 12,
+      ecl: 'Q',
+      fields: {
+        url: 'https://github.com/piyushh4881',
+        wifiSsid: '', wifiPass: '', wifiEnc: 'WPA', wifiHidden: false,
+        vName: '', vPhone: '', vEmail: '', vOrg: '',
+        emailTo: '', emailSub: '', emailBody: '',
+        smsPhone: '', smsBody: '',
+        phone: '',
+        waPhone: '', waMsg: '',
+        geoLat: '23.5880', geoLng: '72.3693',
+        evTitle: '', evStart: '', evLoc: ''
+      }
+    };
+
+    const HISTORY_KEY = 'qr_studio_brutalist_log_v1';
+    let qrCode = null;
+    let pulseTimer = null;
+
+    // =========================================================================
+    // SMART AUTO-DETECT
+    // =========================================================================
+    function detectType(str) {
+      const s = (str || '').trim();
+      if (!s) return 'EMPTY';
+      if (/^WIFI:/i.test(s)) return 'WIFI';
+      if (/^https?:\/\//i.test(s) || /^www\./i.test(s) || /^[a-z0-9-]+\.[a-z]{2,}(\/|$)/i.test(s)) return 'URL';
+      if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) return 'EMAIL';
+      if (/^\+?[0-9\s\-()]{7,18}$/.test(s)) return 'PHONE';
+      if (/^[0-9]+$/.test(s)) return 'NUMERIC / SERIAL';
+      if (/^[A-Z0-9]{4,}(-[A-Z0-9]{2,})+$/i.test(s)) return 'SERIAL CODE';
+      return 'PLAIN TEXT';
+    }
+
+    function buildPayload() {
+      const f = state.fields;
+      switch (state.mode) {
+        case 'instant': return state.omniText.trim() || ' ';
+        case 'url': return f.url.trim() || ' ';
+        case 'wifi': return `WIFI:T:${f.wifiEnc};S:${f.wifiSsid};P:${f.wifiPass};H:${f.wifiHidden ? 'true' : 'false'};;`;
+        case 'vcard':
+          return ['BEGIN:VCARD', 'VERSION:3.0', `FN:${f.vName}`, f.vOrg ? `ORG:${f.vOrg}` : '', f.vPhone ? `TEL:${f.vPhone}` : '', f.vEmail ? `EMAIL:${f.vEmail}` : '', 'END:VCARD'].filter(Boolean).join('\n');
+        case 'email': return `mailto:${f.emailTo}?subject=${encodeURIComponent(f.emailSub)}&body=${encodeURIComponent(f.emailBody)}`;
+        case 'sms': return `SMSTO:${f.smsPhone}:${f.smsBody}`;
+        case 'phone': return `tel:${f.phone}`;
+        case 'whatsapp': return `https://wa.me/${f.waPhone.replace(/\D/g, '')}${f.waMsg ? '?text=' + encodeURIComponent(f.waMsg) : ''}`;
+        case 'geo': return `geo:${f.geoLat},${f.geoLng}`;
+        case 'event': {
+          const dt = f.evStart ? f.evStart.replace(/[-:]/g, '') + '00Z' : '';
+          return ['BEGIN:VEVENT', `SUMMARY:${f.evTitle}`, dt ? `DTSTART:${dt}` : '', f.evLoc ? `LOCATION:${f.evLoc}` : '', 'END:VEVENT'].filter(Boolean).join('\n');
+        }
+        default: return state.omniText || ' ';
+      }
+    }
+
+    // Contrast Ratio Helper
+    function luminance(hex) {
+      const rgb = hex.replace('#', '').match(/.{2}/g).map(v => {
+        const c = parseInt(v, 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+    function contrastRatio(h1, h2) {
+      const l1 = luminance(h1), l2 = luminance(h2);
+      return ((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)).toFixed(1);
+    }
+
+    // =========================================================================
+    // QR ENGINE
+    // =========================================================================
+    function initQR() {
+      qrCode = new QRCodeStyling({
+        width: 250,
+        height: 250,
+        type: 'canvas',
+        data: buildPayload(),
+        margin: state.margin,
+        qrOptions: { errorCorrectionLevel: state.ecl },
+        imageOptions: { crossOrigin: 'anonymous', margin: state.logoMargin, imageSize: state.logoSize },
+        dotsOptions: { type: state.dotStyle, color: state.fg1 },
+        backgroundOptions: { color: state.bg },
+        cornersSquareOptions: { type: state.cornerSq },
+        cornersDotOptions: { type: state.cornerDot }
+      });
+      const mount = document.getElementById('qr-mount');
+      mount.innerHTML = '';
+      qrCode.append(mount);
+    }
+
+    function updateQR(shouldFlash = false) {
+      if (!qrCode) return;
+      const payload = buildPayload();
+      const dotsOptions = { type: state.dotStyle };
+      if (state.useGrad) {
+        dotsOptions.gradient = {
+          type: 'linear',
+          rotation: Math.PI / 4,
+          colorStops: [{ offset: 0, color: state.fg1 }, { offset: 1, color: state.fg2 }]
+        };
+      } else {
+        dotsOptions.color = state.fg1;
+      }
+
+      qrCode.update({
+        data: payload,
+        margin: state.margin,
+        qrOptions: { errorCorrectionLevel: state.ecl },
+        image: state.logo || '',
+        imageOptions: { crossOrigin: 'anonymous', margin: state.logoMargin, imageSize: state.logoSize },
+        dotsOptions,
+        backgroundOptions: { color: state.bg },
+        cornersSquareOptions: { type: state.cornerSq },
+        cornersDotOptions: { type: state.cornerDot }
+      });
+
+      // Stage Background & Frame Label
+      const stage = document.getElementById('qr-stage');
+      stage.style.backgroundColor = state.bg;
+      const labelEl = document.getElementById('qr-frame-label');
+      if (state.frameText.trim()) {
+        labelEl.textContent = state.frameText.trim();
+        labelEl.style.color = state.fg1;
+        labelEl.style.borderColor = state.fg1;
+        labelEl.classList.remove('hidden');
+      } else {
+        labelEl.classList.add('hidden');
+      }
+
+      // Live Metadata Strip
+      const detected = state.mode === 'instant' ? detectType(payload) : state.mode.toUpperCase();
+      document.getElementById('detected-badge').textContent = detected;
+      document.getElementById('meta-chars').textContent = payload.trim() ? payload.length : 0;
+      document.getElementById('meta-bytes').textContent = new Blob([payload.trim() ? payload : '']).size;
+      document.getElementById('meta-ecl').textContent = state.ecl;
+
+      const ratio = Number(contrastRatio(state.fg1, state.bg));
+      const cBadge = document.getElementById('contrast-badge');
+      cBadge.textContent = `CONTRAST: ${ratio}:1 ${ratio >= 4.5 ? 'OK' : 'LOW'}`;
+      cBadge.style.color = ratio >= 4.5 ? '' : '#FF4F17';
+
+      if (shouldFlash) {
+        stage.classList.remove('qr-flash');
+        void stage.offsetWidth;
+        clearTimeout(pulseTimer);
+        stage.classList.add('qr-flash');
+      }
+    }
+
+    // =========================================================================
+    // UI RENDERERS
+    // =========================================================================
+    function renderModePills() {
+      const container = document.getElementById('mode-pills');
+      container.innerHTML = MODES.map(m => {
+        const active = state.mode === m.id;
+        return `
+          <button data-mode="${m.id}" class="brut-btn shrink-0 rounded-lg px-3 py-1.5 font-mono-tech text-[11px] font-bold uppercase ${
+            active ? 'bg-[var(--accent)] text-[var(--accent-ink)]' : 'bg-[var(--surface-alt)] text-[var(--ink)]'
+          }">${m.label}</button>
+        `;
+      }).join('');
+
+      container.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mode = btn.dataset.mode;
+          renderModePills();
+          renderInputPanels();
+          updateQR(true);
+        });
+      });
+    }
+
+    function renderInputPanels() {
+      const omni = document.getElementById('omni-panel');
+      const struct = document.getElementById('structured-panel');
+      if (state.mode === 'instant') {
+        omni.classList.remove('hidden');
+        struct.classList.add('hidden');
+        return;
+      }
+      omni.classList.add('hidden');
+      struct.classList.remove('hidden');
+      const f = state.fields;
+      const esc = s => String(s || '').replace(/"/g, '&quot;');
+
+      const map = {
+        url: `<input data-f="url" value="${esc(f.url)}" placeholder="https://example.com" class="w-full brut-input rounded-lg px-3 py-2.5 font-mono-tech text-sm" />`,
+        wifi: `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                 <input data-f="wifiSsid" value="${esc(f.wifiSsid)}" placeholder="Network SSID" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                 <input data-f="wifiPass" value="${esc(f.wifiPass)}" placeholder="Password" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                 <select data-f="wifiEnc" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm"><option value="WPA">WPA/WPA2</option><option value="WEP">WEP</option><option value="nopass">Open</option></select>
+               </div>`,
+        vcard: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input data-f="vName" value="${esc(f.vName)}" placeholder="Full Name" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                  <input data-f="vPhone" value="${esc(f.vPhone)}" placeholder="Phone" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                  <input data-f="vEmail" value="${esc(f.vEmail)}" placeholder="Email" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                  <input data-f="vOrg" value="${esc(f.vOrg)}" placeholder="Company / Org" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                </div>`,
+        email: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <input data-f="emailTo" value="${esc(f.emailTo)}" placeholder="Recipient Email" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                  <input data-f="emailSub" value="${esc(f.emailSub)}" placeholder="Subject" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                  <textarea data-f="emailBody" rows="2" placeholder="Message" class="sm:col-span-2 brut-input rounded-lg px-3 py-2 font-mono-tech text-sm">${f.emailBody}</textarea>
+                </div>`,
+        sms: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <input data-f="smsPhone" value="${esc(f.smsPhone)}" placeholder="+91 9876543210" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                <input data-f="smsBody" value="${esc(f.smsBody)}" placeholder="SMS Message" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+              </div>`,
+        phone: `<input data-f="phone" value="${esc(f.phone)}" placeholder="+91 9876543210" class="w-full brut-input rounded-lg px-3 py-2.5 font-mono-tech text-sm" />`,
+        whatsapp: `<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                     <input data-f="waPhone" value="${esc(f.waPhone)}" placeholder="Country code + number (e.g. 919876543210)" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                     <input data-f="waMsg" value="${esc(f.waMsg)}" placeholder="Pre-filled message" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                   </div>`,
+        geo: `<div class="grid grid-cols-2 gap-2.5">
+                <input data-f="geoLat" value="${esc(f.geoLat)}" placeholder="Latitude" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                <input data-f="geoLng" value="${esc(f.geoLng)}" placeholder="Longitude" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+              </div>`,
+        event: `<div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input data-f="evTitle" value="${esc(f.evTitle)}" placeholder="Event Title" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                  <input type="datetime-local" data-f="evStart" value="${esc(f.evStart)}" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                  <input data-f="evLoc" value="${esc(f.evLoc)}" placeholder="Location" class="brut-input rounded-lg px-3 py-2 font-mono-tech text-sm" />
+                </div>`,
+      };
+      struct.innerHTML = map[state.mode] || '';
+      struct.querySelectorAll('[data-f]').forEach(el => {
+        el.addEventListener('input', () => { state.fields[el.dataset.f] = el.value; updateQR(true); });
+        el.addEventListener('change', () => { state.fields[el.dataset.f] = el.value; updateQR(true); });
+      });
+    }
+
+    function renderPalettes() {
+      const grid = document.getElementById('palette-grid');
+      grid.innerHTML = PALETTES.map((p, i) => `
+        <button data-pi="${i}" class="brut-btn rounded-lg p-2 bg-[var(--surface-alt)] flex flex-col items-start gap-1.5 text-left">
+          <div class="w-full h-4 rounded-sm border border-[var(--border)]" style="background:${p.grad ? `linear-gradient(90deg, ${p.fg1}, ${p.fg2})` : p.fg1}"></div>
+          <span class="font-mono-tech text-[10px] font-bold truncate w-full">${p.name}</span>
+        </button>
+      `).join('');
+
+      grid.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = PALETTES[btn.dataset.pi];
+          state.fg1 = p.fg1; state.fg2 = p.fg2; state.bg = p.bg; state.useGrad = p.grad;
+          syncInputs(); updateQR(true);
+        });
+      });
+    }
+
+    function renderQuickLogos() {
+      const el = document.getElementById('quick-logos');
+      el.innerHTML = QUICK_LOGOS.map((l, i) => `
+        <button data-li="${i}" title="${l.name}" class="brut-btn w-9 h-9 rounded-lg overflow-hidden p-0.5 bg-[var(--surface-alt)]">
+          <img src="data:image/svg+xml;utf8,${encodeURIComponent(l.svg)}" class="w-full h-full object-contain" alt="${l.name}" />
+        </button>
+      `).join('');
+      el.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.logo = 'data:image/svg+xml;utf8,' + encodeURIComponent(QUICK_LOGOS[btn.dataset.li].svg);
+          document.getElementById('btn-clear-logo').classList.remove('hidden');
+          updateQR(true);
+        });
+      });
+    }
+
+    function syncInputs() {
+      document.getElementById('opt-fg1').value = state.fg1;
+      document.getElementById('hex-fg1').textContent = state.fg1.toUpperCase();
+      document.getElementById('opt-fg2').value = state.fg2;
+      document.getElementById('opt-use-grad').checked = state.useGrad;
+      document.getElementById('opt-bg').value = state.bg;
+      document.getElementById('hex-bg').textContent = state.bg.toUpperCase();
+    }
+
+    // =========================================================================
+    // HISTORY DRAWER (LOCALSTORAGE)
+    // =========================================================================
+    function getHistory() {
+      try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; } catch { return []; }
+    }
+    function saveHistory() {
+      const payload = buildPayload().trim();
+      if (!payload) return toast('EMPTY PAYLOAD');
+      const canvas = document.querySelector('#qr-mount canvas');
+      const thumb = canvas ? canvas.toDataURL('image/png') : '';
+      const list = getHistory();
+      list.unshift({
+        id: Date.now(),
+        type: state.mode === 'instant' ? detectType(payload) : state.mode.toUpperCase(),
+        payload,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        thumb
+      });
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 20)));
+      renderHistory();
+      toast('SAVED TO LOG');
+    }
+    function renderHistory() {
+      const list = getHistory();
+      document.getElementById('history-badge').textContent = list.length;
+      const el = document.getElementById('history-list');
+      if (!list.length) {
+        el.innerHTML = `<div class="text-center font-mono-tech text-xs text-[var(--muted)] py-8">NO SAVED QR CODES</div>`;
+        return;
+      }
+      el.innerHTML = list.map(item => `
+        <div class="brut-card-white rounded-lg p-2.5 flex items-center gap-3">
+          ${item.thumb ? `<img src="${item.thumb}" class="w-12 h-12 border border-[var(--border)] bg-white shrink-0" alt="QR" />` : ''}
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between font-mono-tech text-[10px]">
+              <span class="font-bold text-[var(--olive)]">${item.type}</span>
+              <span class="text-[var(--muted)]">${item.time}</span>
+            </div>
+            <p class="font-mono-tech text-xs truncate mt-0.5">${item.payload}</p>
+            <div class="flex gap-2 mt-1.5 font-mono-tech text-[10px] font-bold">
+              <button data-restore="${item.id}" class="underline hover:text-[var(--accent)]">RESTORE</button>
+              <button data-del="${item.id}" class="underline text-[var(--muted)] hover:text-[var(--accent)]">DELETE</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      el.querySelectorAll('[data-restore]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const item = list.find(i => String(i.id) === btn.dataset.restore);
+          if (item) {
+            state.mode = 'instant';
+            state.omniText = item.payload;
+            document.getElementById('omni-input').value = item.payload;
+            renderModePills(); renderInputPanels(); updateQR(true);
+            toggleDrawer(false);
+            toast('RESTORED');
+          }
+        });
+      });
+      el.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(list.filter(i => String(i.id) !== btn.dataset.del)));
+          renderHistory();
+        });
+      });
+    }
+
+    function toggleDrawer(open) {
+      document.getElementById('history-overlay').classList.toggle('hidden', !open);
+      document.getElementById('history-drawer').classList.toggle('translate-x-full', !open);
+    }
+
+    // =========================================================================
+    // EXPORT & TOAST
+    // =========================================================================
+    function downloadQR(ext) {
+      const exp = new QRCodeStyling({
+        width: state.exportSize,
+        height: state.exportSize,
+        type: ext === 'svg' ? 'svg' : 'canvas',
+        data: buildPayload(),
+        margin: state.margin,
+        qrOptions: { errorCorrectionLevel: state.ecl },
+        image: state.logo || '',
+        imageOptions: { crossOrigin: 'anonymous', margin: state.logoMargin, imageSize: state.logoSize },
+        dotsOptions: state.useGrad
+          ? { type: state.dotStyle, gradient: { type: 'linear', rotation: Math.PI / 4, colorStops: [{ offset: 0, color: state.fg1 }, { offset: 1, color: state.fg2 }] } }
+          : { type: state.dotStyle, color: state.fg1 },
+        backgroundOptions: { color: state.bg },
+        cornersSquareOptions: { type: state.cornerSq },
+        cornersDotOptions: { type: state.cornerDot }
+      });
+      exp.download({ name: `cuff-link-${Date.now()}`, extension: ext });
+      toast(`EXPORTED ${ext.toUpperCase()} (${state.exportSize}px)`);
+    }
+
+    let tTimer;
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('translate-y-20', 'opacity-0', 'pointer-events-none');
+      clearTimeout(tTimer);
+      tTimer = setTimeout(() => el.classList.add('translate-y-20', 'opacity-0', 'pointer-events-none'), 2200);
+    }
+
+    // =========================================================================
+    // EVENT BINDINGS
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderModePills();
+      renderPalettes();
+      renderQuickLogos();
+      renderHistory();
+      initQR();
+      updateQR(false);
+      lucide.createIcons();
+
+      // Omni-Input Live Generation
+      document.getElementById('omni-input').addEventListener('input', e => {
+        state.omniText = e.target.value;
+        updateQR(true);
+      });
+      document.getElementById('btn-clear-input').addEventListener('click', () => {
+        state.omniText = '';
+        document.getElementById('omni-input').value = '';
+        document.getElementById('omni-input').focus();
+        updateQR(true);
+      });
+
+      // Tabs
+      document.querySelectorAll('.studio-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.studio-tab').forEach(t => t.classList.remove('bg-[var(--accent)]', 'text-[var(--accent-ink)]'));
+          tab.classList.add('bg-[var(--accent)]', 'text-[var(--accent-ink)]');
+          document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+          document.getElementById(`tab-${tab.dataset.tab}`).classList.remove('hidden');
+        });
+      });
+
+      // Style Options
+      document.getElementById('opt-dot-style').addEventListener('change', e => { state.dotStyle = e.target.value; updateQR(true); });
+      document.getElementById('opt-corner-sq').addEventListener('change', e => { state.cornerSq = e.target.value; updateQR(true); });
+      document.getElementById('opt-corner-dot').addEventListener('change', e => { state.cornerDot = e.target.value; updateQR(true); });
+
+      // Colors
+      document.getElementById('opt-fg1').addEventListener('input', e => { state.fg1 = e.target.value; document.getElementById('hex-fg1').textContent = e.target.value.toUpperCase(); updateQR(); });
+      document.getElementById('opt-fg2').addEventListener('input', e => { state.fg2 = e.target.value; updateQR(); });
+      document.getElementById('opt-use-grad').addEventListener('change', e => { state.useGrad = e.target.checked; updateQR(true); });
+      document.getElementById('opt-bg').addEventListener('input', e => { state.bg = e.target.value; document.getElementById('hex-bg').textContent = e.target.value.toUpperCase(); updateQR(); });
+
+      // Frame & Logo
+      document.getElementById('opt-frame-text').addEventListener('input', e => { state.frameText = e.target.value; updateQR(); });
+      document.querySelectorAll('.frame-chip').forEach(c => c.addEventListener('click', () => {
+        state.frameText = c.dataset.frame;
+        document.getElementById('opt-frame-text').value = state.frameText;
+        updateQR(true);
+      }));
+      document.getElementById('opt-logo-file').addEventListener('change', e => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = ev => { state.logo = ev.target.result; document.getElementById('btn-clear-logo').classList.remove('hidden'); updateQR(true); };
+        r.readAsDataURL(f);
+      });
+      document.getElementById('btn-clear-logo').addEventListener('click', () => {
+        state.logo = ''; document.getElementById('opt-logo-file').value = '';
+        document.getElementById('btn-clear-logo').classList.add('hidden'); updateQR(true);
+      });
+      document.getElementById('opt-logo-size').addEventListener('input', e => {
+        state.logoSize = Number(e.target.value); document.getElementById('val-logo-size').textContent = state.logoSize; updateQR();
+      });
+      document.getElementById('opt-logo-margin').addEventListener('input', e => {
+        state.logoMargin = Number(e.target.value); document.getElementById('val-logo-margin').textContent = `${state.logoMargin}px`; updateQR();
+      });
+
+      // Export Options
+      document.getElementById('opt-export-size').addEventListener('input', e => {
+        state.exportSize = Number(e.target.value); document.getElementById('val-export-size').textContent = `${state.exportSize}px`;
+      });
+      document.getElementById('opt-margin').addEventListener('input', e => {
+        state.margin = Number(e.target.value); document.getElementById('val-margin').textContent = `${state.margin}px`; updateQR();
+      });
+      document.getElementById('opt-ecl').addEventListener('change', e => { state.ecl = e.target.value; updateQR(true); });
+
+      // Action Buttons
+      document.getElementById('btn-dl-png').addEventListener('click', () => downloadQR('png'));
+      document.getElementById('btn-dl-svg').addEventListener('click', () => downloadQR('svg'));
+      document.getElementById('btn-save-hist').addEventListener('click', saveHistory);
+      document.getElementById('btn-copy-img').addEventListener('click', () => {
+        const canvas = document.querySelector('#qr-mount canvas');
+        if (!canvas) return;
+        canvas.toBlob(async blob => {
+          try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('COPIED IMAGE'); }
+          catch { toast('CLIPBOARD BLOCKED'); }
+        });
+      });
+
+      // Theme Toggle
+      document.getElementById('theme-toggle').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.toggle('dark');
+        document.getElementById('theme-label').textContent = isDark ? 'PAPER' : 'OBSIDIAN';
+        document.getElementById('theme-icon').setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+        lucide.createIcons();
+      });
+
+      // History Drawer
+      document.getElementById('history-open-btn').addEventListener('click', () => toggleDrawer(true));
+      document.getElementById('history-close-btn').addEventListener('click', () => toggleDrawer(false));
+      document.getElementById('history-overlay').addEventListener('click', () => toggleDrawer(false));
+      document.getElementById('history-clear-btn').addEventListener('click', () => {
+        localStorage.removeItem(HISTORY_KEY); renderHistory(); toast('LOG CLEARED');
+      });
+    });
+  </script>
+</body>
+</html>
